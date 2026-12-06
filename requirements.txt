@@ -1,0 +1,8 @@
+torch
+torchvision
+timm
+medmnist
+fastapi
+uvicorn
+pillow
+python-multipart
