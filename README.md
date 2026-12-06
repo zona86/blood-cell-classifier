@@ -19,7 +19,7 @@
     ├── index.html            # 前端可视化交互页面
     ├── requirements.txt      # 项目所需依赖库列表
     ├── README.md             # 项目说明文档
-    └── evaluate.py           # 模型效果可视化模块——混淆矩阵
+    └── evaluate.py           # 模型效果可视化模块——混淆矩阵与分析报告
 
 ## 🚀 快速开始 (本地复现指南)
 
