@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>血细胞智能识别系统</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .container { background: rgba(255, 255, 255, 0.95); border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); padding: 40px; width: 100%; max-width: 550px; text-align: center; }
+        h1 { color: #2c3e50; margin-bottom: 10px; font-size: 24px; }
+        p.subtitle { color: #7f8c8d; margin-bottom: 30px; font-size: 14px; }
+        .upload-area { border: 2px dashed #3498db; border-radius: 15px; padding: 30px; margin-bottom: 20px; cursor: pointer; transition: all 0.3s; background: #f7fbff; position: relative; }
+        .upload-area:hover { background: #eaf4fc; border-color: #2980b9; }
+        .upload-area input[type="file"] { position: absolute; width: 100%; height: 100%; top: 0; left: 0; opacity: 0; cursor: pointer; }
+        #preview { max-width: 100%; max-height: 200px; border-radius: 10px; display: none; margin: 0 auto; }
+        .btn { background: #3498db; color: white; border: none; padding: 12px 30px; font-size: 16px; border-radius: 25px; cursor: pointer; transition: all 0.3s; width: 100%; font-weight: bold; box-shadow: 0 4px 15px rgba(52, 152, 219, 0.3); }
+        .btn:hover { background: #2980b9; transform: translateY(-2px); }
+        .btn:disabled { background: #bdc3c7; cursor: not-allowed; transform: none; box-shadow: none; }
+        
+        /* 结果区样式 */
+        .result { margin-top: 25px; padding: 25px; border-radius: 15px; background: #f8f9fa; display: none; animation: fadeIn 0.5s; text-align: left; border-left: 5px solid #3498db; }
+        .result-header { text-align: center; border-bottom: 1px solid #eee; padding-bottom: 15px; margin-bottom: 15px; }
+        .result .label { font-size: 24px; color: #e74c3c; font-weight: bold; margin: 10px 0; }
+        .result .confidence { color: #27ae60; font-weight: bold; font-size: 16px; }
+        .eval-text { font-size: 13px; color: #7f8c8d; margin-top: 5px; }
+        
+        /* 百科简介 */
+        .desc-box { background: #eaf4fc; padding: 15px; border-radius: 10px; font-size: 14px; color: #34495e; margin-bottom: 20px; line-height: 1.6; }
+        .desc-box strong { color: #2980b9; }
+
+        /* Top 3 概率条 */
+        .prob-title { font-size: 14px; color: #2c3e50; font-weight: bold; margin-bottom: 10px; }
+        .prob-row { display: flex; align-items: center; margin-bottom: 8px; font-size: 13px; }
+        .prob-name { width: 180px; color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .prob-bar-bg { flex-grow: 1; background: #e0e0e0; height: 10px; border-radius: 5px; margin: 0 10px; overflow: hidden; }
+        .prob-bar-fill { height: 100%; background: #3498db; border-radius: 5px; transition: width 1s ease-in-out; }
+        .prob-value { width: 50px; text-align: right; font-weight: bold; color: #3498db; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔬 血细胞智能识别系统</h1>
+        <p class="subtitle">基于 ResNet18 与 FastAPI 的图像分类应用</p>
+
+        <div class="upload-area" id="drop-zone">
+            <input type="file" id="file-input" accept="image/*">
+            <img id="preview" src="" alt="图片预览">
+            <p id="upload-text" style="color: #3498db; font-weight: bold;">点击或拖拽上传血细胞图片</p>
+        </div>
+
+        <button class="btn" id="predict-btn" disabled>开始识别</button>
+
+        <div class="result" id="result-box">
+            <div class="result-header">
+                <h2>识别结果</h2>
+                <div class="label" id="result-label">-</div>
+                <div class="confidence">置信度: <span id="result-confidence">0.00%</span></div>
+                <div class="eval-text" id="eval-text"></div>
+            </div>
+            
+            <div class="desc-box">
+                <strong>📖 细胞小百科：</strong>
+                <div id="cell-desc" style="margin-top: 5px;">-</div>
+            </div>
+
+            <div class="prob-title">📊 模型猜测 Top 3：</div>
+            <div id="prob-bars">
+                <!-- 动态生成进度条 -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('file-input');
+        const preview = document.getElementById('preview');
+        const uploadText = document.getElementById('upload-text');
+        const predictBtn = document.getElementById('predict-btn');
+        const resultBox = document.getElementById('result-box');
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    preview.src = e.target.result;
+                    preview.style.display = 'block';
+                    uploadText.style.display = 'none';
+                    predictBtn.disabled = false;
+                    resultBox.style.display = 'none';
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        predictBtn.addEventListener('click', async () => {
+            const file = fileInput.files[0];
+            if (!file) return;
+
+            predictBtn.disabled = true;
+            predictBtn.innerText = "识别分析中...";
+
+            const formData = new FormData();
+            formData.append("file", file);
+
+            try {
+                const response = await fetch('/predict', { method: 'POST', body: formData });
+                const data = await response.json();
+                
+                // 1. 显示主结果
+                resultBox.style.display = 'block';
+                document.getElementById('result-label').innerText = data["预测类别"];
+                document.getElementById('result-confidence').innerText = data["置信度"];
+                document.getElementById('cell-desc').innerText = data["细胞简介"];
+
+                // 2. 置信度评估逻辑
+                const confValue = data["置信度数值"];
+                const evalText = document.getElementById('eval-text');
+                if (confValue > 0.9) {
+                    evalText.innerText = "✅ 模型非常确信该结果";
+                    evalText.style.color = "#27ae60";
+                } else if (confValue > 0.7) {
+                    evalText.innerText = "⚠️ 模型较为确信，但存在一定混淆可能";
+                    evalText.style.color = "#f39c12";
+                } else {
+                    evalText.innerText = "❌ 模型置信度较低，建议人工复核";
+                    evalText.style.color = "#e74c3c";
+                }
+
+                // 3. 生成 Top 3 进度条
+                const allProbs = data["所有类别概率"];
+                // 将对象转为数组并降序排序
+                const sortedProbs = Object.entries(allProbs).sort((a, b) => b[1] - a[1]).slice(0, 3);
+                
+                const probContainer = document.getElementById('prob-bars');
+                probContainer.innerHTML = ''; // 清空旧数据
+                
+                sortedProbs.forEach(([name, prob]) => {
+                    const percent = (prob * 100).toFixed(2);
+                    const row = document.createElement('div');
+                    row.className = 'prob-row';
+                    row.innerHTML = `
+                        <div class="prob-name" title="${name}">${name}</div>
+                        <div class="prob-bar-bg"><div class="prob-bar-fill" style="width: ${percent}%"></div></div>
+                        <div class="prob-value">${percent}%</div>
+                    `;
+                    probContainer.appendChild(row);
+                });
+
+            } catch (error) {
+                alert("识别失败，请检查后台服务是否正常运行！");
+                console.error(error);
+            } finally {
+                predictBtn.disabled = false;
+                predictBtn.innerText = "开始识别";
+            }
+        });
+    </script>
+</body>
+</html>
